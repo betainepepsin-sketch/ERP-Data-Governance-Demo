@@ -17,49 +17,57 @@ st.set_page_config(
 )
 
 # ============================================================
-# 2. BACKGROUND IMAGE
+# 2. BACKGROUND IMAGE LOADER
 # ============================================================
 
 BG_PATH = Path(__file__).parent / "assets" / "bg-dock.webp"
 
-if BG_PATH.exists():
-    bg_base64 = base64.b64encode(
-        BG_PATH.read_bytes()
-    ).decode("utf-8")
+BACKGROUND_FALLBACK = """
+    linear-gradient(
+        135deg,
+        #080d16 0%,
+        #101c2c 50%,
+        #080d16 100%
+    )
+"""
 
-    background_css = f"""
-        background-image:
+if BG_PATH.is_file():
+    try:
+        image_bytes = BG_PATH.read_bytes()
+        image_base64 = base64.b64encode(
+            image_bytes
+        ).decode("utf-8")
+
+        BACKGROUND_CSS = f"""
             linear-gradient(
-                rgba(5, 10, 18, 0.66),
-                rgba(5, 10, 18, 0.80)
+                rgba(5, 10, 18, 0.58),
+                rgba(5, 10, 18, 0.76)
             ),
-            url("data:image/webp;base64,{bg_base64}");
+            url("data:image/webp;base64,{image_base64}")
+        """
 
-        background-size: cover;
-        background-position: center center;
-        background-repeat: no-repeat;
-        background-attachment: fixed;
-    """
+    except OSError:
+        BACKGROUND_CSS = BACKGROUND_FALLBACK
 else:
-    background_css = """
-        background:
-            radial-gradient(
-                ellipse at 20% 10%,
-                rgba(74,177,255,0.15),
-                transparent 40%
-            ),
-            linear-gradient(135deg,#080d16,#142235);
-    """
+    BACKGROUND_CSS = BACKGROUND_FALLBACK
 
 # ============================================================
 # 3. GLOBAL CONSTANTS
 # ============================================================
 
 DEPT_MASTER = [
-    "資材部 (INV)", "採購部 (PUR)", "生管部 (PMC)",
-    "銷售部 (SAL)", "製造部 (MFG)", "品管部 (QC)",
-    "研發部 (R&D)", "財務部 (FIN)", "管理部 (ADM)",
-    "會計部 (ACC)", "總經理室 (GM)", "資訊部 (MIS)"
+    "資材部 (INV)",
+    "採購部 (PUR)",
+    "生管部 (PMC)",
+    "銷售部 (SAL)",
+    "製造部 (MFG)",
+    "品管部 (QC)",
+    "研發部 (R&D)",
+    "財務部 (FIN)",
+    "管理部 (ADM)",
+    "會計部 (ACC)",
+    "總經理室 (GM)",
+    "資訊部 (MIS)",
 ]
 
 
@@ -70,7 +78,35 @@ def get_dt(d=0):
 
 
 # ============================================================
-# 4. INDUSTRIAL SCI-FI CSS
+# 4. GLOBAL SEARCH
+# ============================================================
+
+def render_table(rows, search_text=""):
+    df = pd.DataFrame(rows)
+
+    if search_text.strip():
+        keyword = search_text.strip().casefold()
+
+        mask = df.astype(str).apply(
+            lambda column: column.str.casefold().str.contains(
+                keyword,
+                regex=False,
+                na=False
+            )
+        ).any(axis=1)
+
+        df = df.loc[mask]
+
+    st.data_editor(
+        df,
+        use_container_width=True,
+        hide_index=True,
+        key=f"editor_{len(rows)}_{len(df.columns)}_{tuple(df.columns)}",
+    )
+
+
+# ============================================================
+# 5. SINGLE GLOBAL CSS BLOCK
 # ============================================================
 
 st.markdown(
@@ -85,50 +121,80 @@ st.markdown(
         --cyan: #4ab1ff;
         --orange: #ff8e40;
 
-        --border-cyan: rgba(74,177,255,0.42);
-        --border-orange: rgba(255,142,64,0.25);
+        --border-cyan: rgba(74, 177, 255, 0.42);
+        --border-orange: rgba(255, 142, 64, 0.28);
 
         --text-main: #edf5ff;
         --text-secondary: #b5c7dc;
     }}
 
-    /* MAIN BACKGROUND */
+    /* ==========================================
+       BASE LAYERS
+       ========================================== */
 
-    [data-testid="stAppViewContainer"] {{
-        {background_css}
-
-        background-attachment: fixed !important;
+    html,
+    body,
+    [data-testid="stApp"],
+    .stApp {{
+        background: #080d16 !important;
         color: var(--text-main) !important;
     }}
 
-    [data-testid="stApp"] {{
+    [data-testid="stAppViewContainer"] {{
+        position: relative !important;
+        isolation: isolate;
+
         background: transparent !important;
+        background-color: transparent !important;
     }}
 
-    /* INDUSTRIAL GRID OVERLAY */
+    /*
+       Fixed background layer.
+       The image is rendered independently from
+       Streamlit's main content and header layers.
+    */
 
     [data-testid="stAppViewContainer"]::before {{
         content: "";
         position: fixed;
         inset: 0;
-        pointer-events: none;
+
+        width: 100%;
+        height: 100%;
+
         z-index: 0;
+        pointer-events: none;
 
-        background-image:
-            linear-gradient(
-                rgba(74,177,255,0.025) 1px,
-                transparent 1px
-            ),
-            linear-gradient(
-                90deg,
-                rgba(74,177,255,0.025) 1px,
-                transparent 1px
-            );
+        background-image: {BACKGROUND_CSS} !important;
 
-        background-size: 45px 45px;
+        background-size: cover !important;
+        background-position: center center !important;
+        background-repeat: no-repeat !important;
+
+        /* Fixed pseudo-element also works as a
+           fallback when fixed attachment is unsupported. */
+
+        background-attachment: fixed;
+
+        transform: translateZ(0);
     }}
 
-    /* MAIN CONTENT GLASS PANEL */
+    /*
+       Keep actual Streamlit content above the background.
+    */
+
+    [data-testid="stAppViewContainer"] > header {{
+        position: relative;
+        z-index: 3;
+        background: rgba(8, 13, 22, 0.45) !important;
+    }}
+
+    [data-testid="stMain"] {{
+        position: relative;
+        z-index: 1;
+
+        background: transparent !important;
+    }}
 
     [data-testid="stMainBlockContainer"] {{
         position: relative;
@@ -137,59 +203,98 @@ st.markdown(
         background:
             linear-gradient(
                 135deg,
-                rgba(8,16,29,0.91),
-                rgba(10,20,34,0.87)
+                rgba(8, 16, 29, 0.91),
+                rgba(10, 20, 34, 0.86)
             ) !important;
 
-        border: 1px solid rgba(74,177,255,0.30);
+        border: 1px solid rgba(74, 177, 255, 0.32);
         border-radius: 12px;
 
         padding: 2rem 1.5rem !important;
 
         box-shadow:
-            0 0 24px rgba(74,177,255,0.09),
-            0 0 28px rgba(255,142,64,0.045),
-            inset 0 0 25px rgba(74,177,255,0.025);
+            0 0 24px rgba(74, 177, 255, 0.09),
+            0 0 28px rgba(255, 142, 64, 0.045),
+            inset 0 0 25px rgba(74, 177, 255, 0.025);
 
         backdrop-filter: blur(7px);
+        -webkit-backdrop-filter: blur(7px);
     }}
 
-    /* TYPOGRAPHY */
+    /* ==========================================
+       INDUSTRIAL GRID
+       ========================================== */
+
+    [data-testid="stAppViewContainer"]::after {{
+        content: "";
+        position: fixed;
+        inset: 0;
+
+        z-index: 0;
+        pointer-events: none;
+
+        background-image:
+            linear-gradient(
+                rgba(74, 177, 255, 0.025) 1px,
+                transparent 1px
+            ),
+            linear-gradient(
+                90deg,
+                rgba(74, 177, 255, 0.025) 1px,
+                transparent 1px
+            );
+
+        background-size: 45px 45px;
+    }}
+
+    /* ==========================================
+       TYPOGRAPHY
+       ========================================== */
 
     html,
     body,
-    [data-testid="stMarkdownContainer"],
     p,
     label,
-    li {{
-        color: var(--text-main) !important;
+    li,
+    [data-testid="stMarkdownContainer"] {{
+        color: var(--text-main);
     }}
 
-    h1, h2, h3, h4 {{
+    h1,
+    h2,
+    h3,
+    h4 {{
         color: #edf6ff !important;
         letter-spacing: 0.4px;
     }}
 
     h1 {{
         font-weight: 800 !important;
-        text-shadow: 0 0 18px rgba(74,177,255,0.20);
+
+        text-shadow:
+            0 0 18px rgba(74, 177, 255, 0.20);
     }}
 
-    /* SIDEBAR */
+    /* ==========================================
+       SIDEBAR TERMINAL
+       ========================================== */
 
     [data-testid="stSidebar"] {{
+        position: relative;
+        z-index: 4;
+
         background:
             linear-gradient(
                 180deg,
-                rgba(10,20,34,0.98),
-                rgba(5,10,18,0.99)
+                rgba(10, 20, 34, 0.98),
+                rgba(5, 10, 18, 0.99)
             ) !important;
 
         border-right: 1px solid var(--border-cyan);
 
         box-shadow:
-            4px 0 22px rgba(74,177,255,0.10),
-            3px 0 18px rgba(255,142,64,0.045);
+            4px 0 22px rgba(74, 177, 255, 0.10),
+            3px 0 18px rgba(255, 142, 64, 0.045);
     }}
 
     [data-testid="stSidebar"] > div:first-child {{
@@ -203,19 +308,24 @@ st.markdown(
     }}
 
     [data-testid="stSidebar"] hr {{
-        border-color: rgba(74,177,255,0.25) !important;
+        border-color: rgba(74, 177, 255, 0.25) !important;
     }}
 
     [data-testid="stSidebar"] [data-testid="stAlert"] {{
-        background: rgba(74,177,255,0.09) !important;
-        border: 1px solid rgba(74,177,255,0.32) !important;
+        background: rgba(74, 177, 255, 0.09) !important;
+
+        border: 1px solid rgba(74, 177, 255, 0.32) !important;
         border-left: 3px solid var(--cyan) !important;
 
-        box-shadow: 0 0 14px rgba(74,177,255,0.08);
+        box-shadow:
+            0 0 14px rgba(74, 177, 255, 0.08);
+
         border-radius: 7px !important;
     }}
 
-    /* INPUTS AND SELECTBOXES */
+    /* ==========================================
+       INPUTS AND SELECTBOXES
+       ========================================== */
 
     input,
     textarea,
@@ -223,7 +333,7 @@ st.markdown(
         background-color: #111e2e !important;
         color: var(--text-main) !important;
 
-        border-color: rgba(100,157,205,0.38) !important;
+        border-color: rgba(100, 157, 205, 0.38) !important;
         border-radius: 6px !important;
     }}
 
@@ -232,8 +342,8 @@ st.markdown(
         border-color: var(--cyan) !important;
 
         box-shadow:
-            0 0 0 1px rgba(74,177,255,0.30),
-            0 0 12px rgba(74,177,255,0.12) !important;
+            0 0 0 1px rgba(74, 177, 255, 0.30),
+            0 0 12px rgba(74, 177, 255, 0.12) !important;
     }}
 
     [data-baseweb="select"] span {{
@@ -251,16 +361,12 @@ st.markdown(
     }}
 
     [role="option"]:hover {{
-        background: rgba(74,177,255,0.16) !important;
+        background: rgba(74, 177, 255, 0.16) !important;
     }}
 
-    /* FILTER AREA */
-
-    [data-testid="stHorizontalBlock"] {{
-        gap: 1rem;
-    }}
-
-    /* TABS */
+    /* ==========================================
+       TABS
+       ========================================== */
 
     [data-testid="stTabs"] {{
         margin-top: 0.8rem;
@@ -269,9 +375,9 @@ st.markdown(
     [data-testid="stTabs"] [data-baseweb="tab-list"] {{
         gap: 5px;
 
-        background: rgba(8,16,29,0.84);
+        background: rgba(8, 16, 29, 0.84);
 
-        border: 1px solid rgba(74,177,255,0.24);
+        border: 1px solid rgba(74, 177, 255, 0.24);
         border-radius: 8px 8px 0 0;
 
         padding: 8px 5px 0;
@@ -279,7 +385,7 @@ st.markdown(
 
     [data-testid="stTabs"] button[data-baseweb="tab"] {{
         color: #b8c8dc !important;
-        background: rgba(15,27,42,0.85) !important;
+        background: rgba(15, 27, 42, 0.85) !important;
 
         border: 1px solid transparent !important;
         border-radius: 6px 6px 0 0 !important;
@@ -292,9 +398,9 @@ st.markdown(
     [data-testid="stTabs"] button[data-baseweb="tab"]:hover {{
         color: #ffffff !important;
 
-        background: rgba(74,177,255,0.12) !important;
+        background: rgba(74, 177, 255, 0.12) !important;
 
-        border-color: rgba(74,177,255,0.30) !important;
+        border-color: rgba(74, 177, 255, 0.30) !important;
     }}
 
     [data-testid="stTabs"] button[aria-selected="true"] {{
@@ -303,88 +409,93 @@ st.markdown(
         background:
             linear-gradient(
                 135deg,
-                rgba(74,177,255,0.19),
-                rgba(255,142,64,0.10)
+                rgba(74, 177, 255, 0.19),
+                rgba(255, 142, 64, 0.10)
             ) !important;
 
-        border: 1px solid rgba(74,177,255,0.42) !important;
+        border: 1px solid rgba(74, 177, 255, 0.42) !important;
         border-bottom: 2px solid var(--cyan) !important;
 
-        box-shadow: 0 0 12px rgba(74,177,255,0.10);
+        box-shadow:
+            0 0 12px rgba(74, 177, 255, 0.10);
     }}
 
-    /* TABLE CONTAINERS */
+    /* ==========================================
+       DATA TABLE FRAME
+       ========================================== */
 
     [data-testid="stDataFrame"],
     [data-testid="stDataEditor"] {{
-        background: rgba(8,16,29,0.96) !important;
+        background: rgba(8, 16, 29, 0.96) !important;
 
-        border: 1px solid rgba(74,177,255,0.40) !important;
+        border: 1px solid rgba(74, 177, 255, 0.40) !important;
         border-radius: 8px !important;
 
         overflow: hidden !important;
 
         box-shadow:
-            0 0 16px rgba(74,177,255,0.08),
-            0 0 18px rgba(255,142,64,0.035);
-    }}
+            0 0 16px rgba(74, 177, 255, 0.08),
+            0 0 18px rgba(255, 142, 64, 0.035);
 
-    /* GLIDE DATA GRID THEME */
-
-    [data-testid="stDataFrame"],
-    [data-testid="stDataEditor"] {{
         --gdg-bg-cell: #101b2a;
         --gdg-bg-cell-medium: #142235;
         --gdg-bg-header: #17283b;
         --gdg-bg-header-hovered: #20364e;
         --gdg-bg-header-has-focus: #20364e;
+
         --gdg-text-dark: #eaf3ff;
         --gdg-text-medium: #c3d4e8;
         --gdg-text-light: #9db1c8;
+
         --gdg-border-color: #30445a;
         --gdg-accent-color: #4ab1ff;
         --gdg-link-color: #4ab1ff;
     }}
 
-    /* DIVIDERS */
-
-    hr {{
-        border-color: rgba(100,157,205,0.24) !important;
-    }}
-
-    /* BUTTONS */
+    /* ==========================================
+       BUTTONS
+       ========================================== */
 
     [data-testid="stMainBlockContainer"] button[kind="primary"] {{
         background:
             linear-gradient(
                 110deg,
-                rgba(74,177,255,0.20),
-                rgba(255,142,64,0.13)
+                rgba(74, 177, 255, 0.20),
+                rgba(255, 142, 64, 0.13)
             ) !important;
 
         color: #ffffff !important;
 
         border: 1px solid var(--border-cyan) !important;
 
-        box-shadow: 0 0 10px rgba(74,177,255,0.10);
+        box-shadow:
+            0 0 10px rgba(74, 177, 255, 0.10);
     }}
 
     [data-testid="stMainBlockContainer"] button:hover {{
         border-color: var(--cyan) !important;
 
         box-shadow:
-            0 0 12px rgba(74,177,255,0.15),
-            0 0 10px rgba(255,142,64,0.07);
+            0 0 12px rgba(74, 177, 255, 0.15),
+            0 0 10px rgba(255, 142, 64, 0.07);
     }}
 
-    /* FOOTER */
+    /* ==========================================
+       DIVIDERS AND FOOTER
+       ========================================== */
+
+    hr {{
+        border-color: rgba(100, 157, 205, 0.24) !important;
+    }}
 
     [data-testid="stCaptionContainer"] {{
         color: #91a8c1 !important;
         letter-spacing: 0.5px;
     }}
 
-    /* SCROLLBAR */
+    /* ==========================================
+       SCROLLBAR
+       ========================================== */
 
     ::-webkit-scrollbar {{
         width: 9px;
@@ -405,9 +516,12 @@ st.markdown(
         background: #4ab1ff;
     }}
 
-    /* RESPONSIVE */
+    /* ==========================================
+       MOBILE RESPONSIVE
+       ========================================== */
 
     @media (max-width: 768px) {{
+
         [data-testid="stMainBlockContainer"] {{
             padding: 1rem 0.7rem !important;
             border-radius: 6px;
@@ -421,6 +535,19 @@ st.markdown(
             padding: 7px 9px !important;
             font-size: 0.8rem !important;
         }}
+
+        [data-testid="stAppViewContainer"]::before {{
+            background-position: center center !important;
+            background-attachment: scroll !important;
+        }}
+    }}
+
+    @media (prefers-reduced-motion: reduce) {{
+        *,
+        *::before,
+        *::after {{
+            transition-duration: 0.01ms !important;
+        }}
     }}
 
     </style>
@@ -430,7 +557,7 @@ st.markdown(
 
 
 # ============================================================
-# 5. SIDEBAR CONTROL
+# 6. SIDEBAR CONTROL
 # ============================================================
 
 st.sidebar.header("T100 System Terminal")
@@ -455,7 +582,7 @@ st.sidebar.info(
 
 
 # ============================================================
-# 6. GLOBAL HEADER AND FILTERS
+# 7. GLOBAL HEADER AND FILTERS
 # ============================================================
 
 st.title("T100 ERP Integrated Enterprise Management")
@@ -484,22 +611,31 @@ st.divider()
 
 
 # ============================================================
-# 7. MODULE TABS
+# 8. MODULE TABS
 # ============================================================
 
 tabs = st.tabs([
-    "📦 庫存資材", "🛒 採購供應", "⚙️ 生產管制",
-    "💰 財務應付", "📊 銷售管理", "🧪 品質檢驗",
-    "🛠️ 研發工程", "📂 人事薪資", "🚚 物流配送",
-    "📐 固定資產", "📈 成本會計", "📝 稽核紀錄"
+    "📦 庫存資材",
+    "🛒 採購供應",
+    "⚙️ 生產管制",
+    "💰 財務應付",
+    "📊 銷售管理",
+    "🧪 品質檢驗",
+    "🛠️ 研發工程",
+    "📂 人事薪資",
+    "🚚 物流配送",
+    "📐 固定資產",
+    "📈 成本會計",
+    "📝 稽核紀錄"
 ])
 
 
 # ============================================================
-# 8. INVENTORY & MATERIAL
+# 9. INVENTORY & MATERIAL
 # ============================================================
 
 with tabs[0]:
+
     inv_rows = []
 
     for i in range(15):
@@ -523,18 +659,15 @@ with tabs[0]:
             "狀態": "Active"
         })
 
-    st.data_editor(
-        pd.DataFrame(inv_rows),
-        use_container_width=True,
-        hide_index=True
-    )
+    render_table(inv_rows, global_search)
 
 
 # ============================================================
-# 9. PROCUREMENT
+# 10. PROCUREMENT
 # ============================================================
 
 with tabs[1]:
+
     pur_rows = []
 
     for i in range(15):
@@ -557,18 +690,15 @@ with tabs[1]:
             "時間戳": get_dt()
         })
 
-    st.data_editor(
-        pd.DataFrame(pur_rows),
-        use_container_width=True,
-        hide_index=True
-    )
+    render_table(pur_rows, global_search)
 
 
 # ============================================================
-# 10. SHOP FLOOR CONTROL
+# 11. SHOP FLOOR CONTROL
 # ============================================================
 
 with tabs[2]:
+
     sfc_rows = []
 
     for i in range(15):
@@ -590,18 +720,15 @@ with tabs[2]:
             "更新者": u_id
         })
 
-    st.data_editor(
-        pd.DataFrame(sfc_rows),
-        use_container_width=True,
-        hide_index=True
-    )
+    render_table(sfc_rows, global_search)
 
 
 # ============================================================
-# 11. FINANCIAL (A/P)
+# 12. FINANCIAL (A/P)
 # ============================================================
 
 with tabs[3]:
+
     fin_rows = []
 
     for i in range(15):
@@ -621,18 +748,15 @@ with tabs[3]:
             "審核": "Approved"
         })
 
-    st.data_editor(
-        pd.DataFrame(fin_rows),
-        use_container_width=True,
-        hide_index=True
-    )
+    render_table(fin_rows, global_search)
 
 
 # ============================================================
-# 12. SALES MANAGEMENT
+# 13. SALES MANAGEMENT
 # ============================================================
 
 with tabs[4]:
+
     sal_rows = []
 
     for i in range(15):
@@ -652,18 +776,15 @@ with tabs[4]:
             "修改": u_id
         })
 
-    st.data_editor(
-        pd.DataFrame(sal_rows),
-        use_container_width=True,
-        hide_index=True
-    )
+    render_table(sal_rows, global_search)
 
 
 # ============================================================
-# 13. QUALITY CONTROL
+# 14. QUALITY CONTROL
 # ============================================================
 
 with tabs[5]:
+
     qc_rows = []
 
     for i in range(15):
@@ -680,18 +801,15 @@ with tabs[5]:
             "時間": get_dt()
         })
 
-    st.data_editor(
-        pd.DataFrame(qc_rows),
-        use_container_width=True,
-        hide_index=True
-    )
+    render_table(qc_rows, global_search)
 
 
 # ============================================================
-# 14. R&D ENGINEERING
+# 15. R&D ENGINEERING
 # ============================================================
 
 with tabs[6]:
+
     rd_rows = []
 
     for i in range(15):
@@ -706,18 +824,15 @@ with tabs[6]:
             "發行日期": get_dt(-100)
         })
 
-    st.data_editor(
-        pd.DataFrame(rd_rows),
-        use_container_width=True,
-        hide_index=True
-    )
+    render_table(rd_rows, global_search)
 
 
 # ============================================================
-# 15. HUMAN RESOURCES
+# 16. HUMAN RESOURCES
 # ============================================================
 
 with tabs[7]:
+
     hr_rows = []
 
     for i in range(15):
@@ -732,18 +847,15 @@ with tabs[7]:
             "合約": "Permanent"
         })
 
-    st.data_editor(
-        pd.DataFrame(hr_rows),
-        use_container_width=True,
-        hide_index=True
-    )
+    render_table(hr_rows, global_search)
 
 
 # ============================================================
-# 16. LOGISTICS
+# 17. LOGISTICS
 # ============================================================
 
 with tabs[8]:
+
     log_rows = []
 
     for i in range(15):
@@ -758,18 +870,15 @@ with tabs[8]:
             "簽收": "Pending"
         })
 
-    st.data_editor(
-        pd.DataFrame(log_rows),
-        use_container_width=True,
-        hide_index=True
-    )
+    render_table(log_rows, global_search)
 
 
 # ============================================================
-# 17. FIXED ASSETS
+# 18. FIXED ASSETS
 # ============================================================
 
 with tabs[9]:
+
     fam_rows = []
 
     for i in range(15):
@@ -784,18 +893,15 @@ with tabs[9]:
             "購買日": "2024-01-01"
         })
 
-    st.data_editor(
-        pd.DataFrame(fam_rows),
-        use_container_width=True,
-        hide_index=True
-    )
+    render_table(fam_rows, global_search)
 
 
 # ============================================================
-# 18. COST ACCOUNTING
+# 19. COST ACCOUNTING
 # ============================================================
 
 with tabs[10]:
+
     cost_rows = []
 
     for i in range(15):
@@ -811,18 +917,15 @@ with tabs[10]:
             "結算人": "FIN-ACC"
         })
 
-    st.data_editor(
-        pd.DataFrame(cost_rows),
-        use_container_width=True,
-        hide_index=True
-    )
+    render_table(cost_rows, global_search)
 
 
 # ============================================================
-# 19. AUDIT SYSTEM LOGS
+# 20. AUDIT SYSTEM LOGS
 # ============================================================
 
 with tabs[11]:
+
     sys_rows = []
 
     for i in range(15):
@@ -837,15 +940,30 @@ with tabs[11]:
             "Payload": f"DocID={20260400+i}"
         })
 
+    audit_df = pd.DataFrame(sys_rows)
+
+    if global_search.strip():
+        keyword = global_search.strip().casefold()
+
+        mask = audit_df.astype(str).apply(
+            lambda column: column.str.casefold().str.contains(
+                keyword,
+                regex=False,
+                na=False
+            )
+        ).any(axis=1)
+
+        audit_df = audit_df.loc[mask]
+
     st.dataframe(
-        pd.DataFrame(sys_rows),
+        audit_df,
         use_container_width=True,
         hide_index=True
     )
 
 
 # ============================================================
-# 20. SYSTEM FOOTER
+# 21. SYSTEM FOOTER
 # ============================================================
 
 st.divider()
